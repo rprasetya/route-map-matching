@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-12
+
 ### Added
 
 - `buildNetwork(roads, { crossings: true })` joins lines at grade where they cross without a shared vertex. Roads take an optional `level` so bridges and tunnels stay apart from the roads they cross.
@@ -31,6 +33,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Automatic left-hand-traffic detection for 75 countries and territories, built from Natural Earth, with `isLeftHandTraffic`, `leftHandTrafficFlags` and `leftHandTrafficPolygons`.
 - Benchmarks, GitHub Actions for CI and releases, and a documentation site at https://route-map-matching.vercel.app/ in eight languages with a live demo where you can simulate a drive or place your own GPS points.
 
-[Unreleased]: https://github.com/rprasetya/route-map-matching/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/rprasetya/route-map-matching/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/rprasetya/route-map-matching/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/rprasetya/route-map-matching/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/rprasetya/route-map-matching/releases/tag/v1.0.0
