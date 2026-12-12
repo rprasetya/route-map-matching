@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- `buildNetwork(roads, { crossings: true })` joins lines at grade where they cross without a shared vertex. Roads take an optional `level` so bridges and tunnels stay apart from the roads they cross.
+- The vector tile decoder reads bridges and tunnels into `level` (`is_bridge`, `is_tunnel` and `level` in Protomaps, `brunnel` and `layer` in OpenMapTiles), and `levelOf` is exported from `route-map-matching/tiles`.
+
+### Fixed
+
+- Traces matched from vector tiles no longer jump to the wrong carriageway or loop around ramps at junctions whose shared vertex was simplified out of the tile. `createTileSource` now joins crossing roads by default; pass `crossings: false` for the old behaviour.
+
 ## [1.0.1] - 2026-11-23
 
 ### Changed

@@ -115,7 +115,7 @@ const tiles = createTileSource({ url: 'https://tiles.example.org/{z}/{x}/{y}.pbf
 const { coordinates, matched, complete } = await tiles.match(gpsPoints);
 ```
 
-`createTileSource` picks the tiles a trace passes through, downloads them six at a time, caches tiles and networks, and builds the graph. Use the same tile URL your MapLibre or Mapbox map already loads. `complete` is `false` when a tile failed or the trace needed more than `maxTiles` tiles.
+`createTileSource` picks the tiles a trace passes through, downloads them six at a time, caches tiles and networks, and builds the graph. Use the same tile URL your MapLibre or Mapbox map already loads. `complete` is `false` when a tile failed or the trace needed more than `maxTiles` tiles. Tile geometry is simplified, so the tile source joins roads at grade where they cross (`crossings: true` by default) and reads bridges and tunnels from `is_bridge` and `is_tunnel` (Protomaps) or `brunnel` and `layer` (OpenMapTiles); pass `crossings: false` to turn that off.
 
 ## API
 
@@ -123,7 +123,7 @@ Coordinates are `[lng, lat]` in degrees. Every function exists in JavaScript (wi
 
 | JavaScript and TypeScript | PHP | Returns |
 |---|---|---|
-| `buildNetwork(roads)` | `Network::build($roads)` | A road graph. Build it once and reuse it for many traces. |
+| `buildNetwork(roads, options?)` | `Network::build($roads)` | A road graph. Build it once and reuse it for many traces. `options.crossings` is JavaScript only. |
 | `matchPoints(points, network, options?)` | `Matcher::matchPoints($points, $network, $options)` | One entry per input point. |
 | `matchCoordinates(coordinates, network, options?)` | `Matcher::matchCoordinates(...)` | The matched line as `[lng, lat]` pairs. |
 | `toCoordinates(matched)` | `Matcher::toCoordinates($matched)` | Flattens `matchPoints` output into a line. |
@@ -143,8 +143,9 @@ A road is either a plain list of coordinates or an object:
 | `oneway` | `0` | `1` follows the drawing direction, `-1` runs against it. Driving the wrong way costs three times the distance. |
 | `penalty` | `0` | Metres added to a candidate's score. Raise it for service roads and tracks. |
 | `factor` | `1` | Cost multiplier when routing across gaps. Raise it to prefer main roads. |
+| `level` | `0` | Height above ground: `0` at grade, positive for bridges, negative for tunnels. Only used with `crossings`. |
 
-Lines that share a vertex, or end within 3 m of another line, are joined automatically.
+Lines that share a vertex, or end within 3 m of another line, are joined automatically. Pass `buildNetwork(roads, { crossings: true })` to also join lines at grade where they cross without a shared vertex, which vector tiles produce when simplification drops the junction. Bridges and tunnels (any `level` other than `0`) are never joined that way.
 
 ### Match options
 

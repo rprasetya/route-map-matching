@@ -22,6 +22,14 @@ const OPENMAPTILES_CLASS: Record<string, [number, number]> = {
 
 export const onewayOf = (v: Value): Oneway => (v === 'yes' || v === 'true' || v === '1' || v === 1 || v === true ? 1 : v === '-1' || v === -1 ? -1 : 0);
 
+const flagged = (v: Value): boolean => v === true || v === 1 || v === 'true' || v === 'yes';
+
+export const levelOf = (bridge: boolean, tunnel: boolean, layer: Value): number => {
+  const n = typeof layer === 'number' ? layer : typeof layer === 'string' && layer.trim() !== '' ? Number(layer) : 0;
+  if (Number.isFinite(n) && n !== 0) return n;
+  return bridge ? 1 : tunnel ? -1 : 0;
+};
+
 export const DEFAULT_LAYERS: Record<string, RoadClassifier> = {
   roads: (get) => {
     const kind = get('kind');
@@ -32,12 +40,14 @@ export const DEFAULT_LAYERS: Record<string, RoadClassifier> = {
       penalty: (KIND_PENALTY[kind] ?? 0) + (DETAIL_PENALTY[d] ?? 0),
       factor: (KIND_FACTOR[kind] ?? 1) * (DETAIL_FACTOR[d] ?? 1),
       oneway: onewayOf(get('oneway')),
+      level: levelOf(flagged(get('is_bridge')), flagged(get('is_tunnel')), get('level')),
     };
   },
   transportation: (get) => {
     const cls = get('class');
     const weights = typeof cls === 'string' ? OPENMAPTILES_CLASS[cls] : undefined;
-    return weights ? { penalty: weights[0], factor: weights[1], oneway: onewayOf(get('oneway')) } : null;
+    const brunnel = get('brunnel');
+    return weights ? { penalty: weights[0], factor: weights[1], oneway: onewayOf(get('oneway')), level: levelOf(brunnel === 'bridge', brunnel === 'tunnel', get('layer')) } : null;
   },
 };
 

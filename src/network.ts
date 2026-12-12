@@ -8,9 +8,14 @@ export interface Road {
   penalty?: number;
   factor?: number;
   oneway?: Oneway;
+  level?: number;
 }
 
 export type RoadInput = Road | readonly Position[];
+
+export interface BuildOptions {
+  crossings?: boolean;
+}
 
 export interface Network {
   readonly nodeCount: number;
@@ -55,7 +60,7 @@ function forCells(aLng: number, aLat: number, bLng: number, bLat: number, fn: (k
   for (let gx = x0; gx <= x1; gx += 1) for (let gy = y0; gy <= y1; gy += 1) fn(cellKey(gx, gy));
 }
 
-export function buildNetwork(roads: readonly RoadInput[]): Network {
+export function buildNetwork(roads: readonly RoadInput[], options: BuildOptions = {}): Network {
   const lngs: number[] = [];
   const lats: number[] = [];
   const nodeCells = new Map<number, number[]>();
@@ -84,6 +89,7 @@ export function buildNetwork(roads: readonly RoadInput[]): Network {
   const piecePenalty: number[] = [];
   const pieceFactor: number[] = [];
   const pieceOneway: number[] = [];
+  const pieceLevel: number[] = [];
   const pieceSplits: ({ t: number; n: number }[] | null)[] = [];
   const pairs = new Set<number>();
   const degree = new Map<number, number>();
@@ -93,6 +99,7 @@ export function buildNetwork(roads: readonly RoadInput[]): Network {
     const penalty = plain ? 0 : ((item as Road).penalty ?? 0);
     const factor = plain ? 1 : ((item as Road).factor ?? 1);
     const oneway = plain ? 0 : ((item as Road).oneway ?? 0);
+    const level = plain ? 0 : ((item as Road).level ?? 0);
     for (let i = 1; i < line.length; i += 1) {
       const a = nodeAt(line[i - 1][0], line[i - 1][1]);
       const b = nodeAt(line[i][0], line[i][1]);
@@ -104,6 +111,7 @@ export function buildNetwork(roads: readonly RoadInput[]): Network {
       piecePenalty.push(penalty);
       pieceFactor.push(factor);
       pieceOneway.push(oneway);
+      pieceLevel.push(level);
       pieceSplits.push(null);
       degree.set(a, (degree.get(a) ?? 0) + 1);
       degree.set(b, (degree.get(b) ?? 0) + 1);
@@ -113,6 +121,52 @@ export function buildNetwork(roads: readonly RoadInput[]): Network {
   const pieceCells = new Map<number, number[]>();
   for (let p = 0; p < pieceA.length; p += 1) {
     forCells(lngs[pieceA[p]], lats[pieceA[p]], lngs[pieceB[p]], lats[pieceB[p]], (key) => pushTo(pieceCells, key, p));
+  }
+  if (options.crossings) {
+    const joinCrossing = (p: number, q: number): void => {
+      const a = pieceA[p];
+      const b = pieceB[p];
+      const c = pieceA[q];
+      const d = pieceB[q];
+      if (a === c || a === d || b === c || b === d) return;
+      const cos = Math.cos(lats[a] * RAD);
+      const rx = (lngs[b] - lngs[a]) * cos;
+      const ry = lats[b] - lats[a];
+      const sx = (lngs[d] - lngs[c]) * cos;
+      const sy = lats[d] - lats[c];
+      const den = rx * sy - ry * sx;
+      if (den === 0) return;
+      const wx = (lngs[c] - lngs[a]) * cos;
+      const wy = lats[c] - lats[a];
+      const t = (wx * sy - wy * sx) / den;
+      const u = (wx * ry - wy * rx) / den;
+      if (t < 0 || t > 1 || u < 0 || u > 1) return;
+      const lengthP = distance(lngs[a], lats[a], lngs[b], lats[b]);
+      const lengthQ = distance(lngs[c], lats[c], lngs[d], lats[d]);
+      const endP = t * lengthP <= MERGE_M ? a : (1 - t) * lengthP <= MERGE_M ? b : -1;
+      const endQ = u * lengthQ <= MERGE_M ? c : (1 - u) * lengthQ <= MERGE_M ? d : -1;
+      if (endP >= 0 && endQ >= 0) return;
+      const n = endP >= 0 ? endP : endQ >= 0 ? endQ : nodeAt(lngs[a] + (lngs[b] - lngs[a]) * t, lats[a] + (lats[b] - lats[a]) * t);
+      if (n !== a && n !== b) (pieceSplits[p] ??= []).push({ t, n });
+      if (n !== c && n !== d) (pieceSplits[q] ??= []).push({ t: u, n });
+    };
+    const minX = new Float64Array(pieceA.length);
+    const minY = new Float64Array(pieceA.length);
+    for (let p = 0; p < pieceA.length; p += 1) {
+      minX[p] = Math.floor(Math.min(lngs[pieceA[p]], lngs[pieceB[p]]) / CELL);
+      minY[p] = Math.floor(Math.min(lats[pieceA[p]], lats[pieceB[p]]) / CELL);
+    }
+    for (const [key, list] of pieceCells) {
+      for (let i = 0; i < list.length; i += 1) {
+        const p = list[i];
+        if (pieceLevel[p] !== 0) continue;
+        for (let j = i + 1; j < list.length; j += 1) {
+          const q = list[j];
+          if (pieceLevel[q] !== 0 || cellKey(Math.max(minX[p], minX[q]), Math.max(minY[p], minY[q])) !== key) continue;
+          joinCrossing(p, q);
+        }
+      }
+    }
   }
   for (const [n, d] of degree) {
     if (d !== 1) continue;

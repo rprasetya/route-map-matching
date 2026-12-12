@@ -32,13 +32,15 @@ function lineGeometry(points: [number, number][]): number[] {
   return cmds;
 }
 
-function tile(layers: { name: string; keys: string[]; values: (string | number)[]; features: { tags: number[]; line: [number, number][] }[] }[]): Uint8Array {
+function tile(layers: { name: string; keys: string[]; values: (string | number | boolean)[]; features: { tags: number[]; line: [number, number][] }[] }[]): Uint8Array {
   const out: number[] = [];
   for (const layer of layers) {
     const body: number[] = [...bytes(1, text(layer.name)), ...field(5, 0), ...varint(4096)];
     for (const f of layer.features) body.push(...bytes(2, [...packed(2, f.tags), ...field(3, 0), ...varint(2), ...packed(4, lineGeometry(f.line))]));
     for (const k of layer.keys) body.push(...bytes(3, text(k)));
-    for (const v of layer.values) body.push(...bytes(4, typeof v === 'string' ? bytes(1, text(v)) : [...field(5, 0), ...varint(v)]));
+    for (const v of layer.values) {
+      body.push(...bytes(4, typeof v === 'string' ? bytes(1, text(v)) : typeof v === 'boolean' ? [...field(7, 0), ...varint(v ? 1 : 0)] : [...field(5, 0), ...varint(v)]));
+    }
     body.push(...field(15, 0), ...varint(2));
     out.push(...bytes(3, body));
   }
@@ -110,6 +112,53 @@ describe('vector tiles', () => {
     for (const [, lat] of result.coordinates) expect(lat).toBeCloseTo(w[1], 6);
     const again = await source.match(trace);
     expect(again.coordinates).toEqual(result.coordinates);
+  });
+
+  it('reads bridges and tunnels as levels', () => {
+    const layered = tile([
+      {
+        name: 'roads',
+        keys: ['kind', 'is_bridge', 'is_tunnel'],
+        values: ['major_road', true],
+        features: [
+          { tags: [0, 0], line: [[0, 10], [100, 10]] },
+          { tags: [0, 0, 1, 1], line: [[0, 20], [100, 20]] },
+          { tags: [0, 0, 2, 1], line: [[0, 30], [100, 30]] },
+        ],
+      },
+      {
+        name: 'transportation',
+        keys: ['class', 'brunnel', 'layer'],
+        values: ['primary', 'bridge', 'tunnel', 2],
+        features: [
+          { tags: [0, 0, 1, 1], line: [[0, 40], [100, 40]] },
+          { tags: [0, 0, 1, 2], line: [[0, 50], [100, 50]] },
+          { tags: [0, 0, 1, 1, 2, 3], line: [[0, 60], [100, 60]] },
+        ],
+      },
+    ]);
+    expect(decodeTile(layered, x, y, z).map((r) => r.level)).toEqual([0, 1, -1, 1, -1, 2]);
+  });
+
+  it('joins roads that cross inside a tile unless asked not to', async () => {
+    const fourWay = (network: { nodeCount: number; arcStart: Int32Array } | null) =>
+      Array.from({ length: network!.nodeCount }, (_, n) => network!.arcStart[n + 1] - network!.arcStart[n]).filter((d) => d === 4).length;
+    const serve = (data: Uint8Array) => async (url: string) => {
+      const ok = url.endsWith(`/${z}/${x}/${y}.pbf`);
+      return { ok, status: ok ? 200 : 404, arrayBuffer: async () => data.slice().buffer };
+    };
+    const [w, e] = decodeTile(sample, x, y, z)[0].coordinates;
+    const trace = [w, e];
+    const joined = await createTileSource({ url: 'https://tiles.example/{z}/{x}/{y}.pbf', fetch: serve(sample) }).loadNetwork(trace);
+    expect(fourWay(joined.network)).toBe(1);
+    const apart = await createTileSource({ url: 'https://tiles.example/{z}/{x}/{y}.pbf', fetch: serve(sample), crossings: false }).loadNetwork(trace);
+    expect(fourWay(apart.network)).toBe(0);
+    const bridged = tile([
+      { name: 'transportation', keys: ['class'], values: ['primary'], features: [{ tags: [0, 0], line: [[0, 2048], [4096, 2048]] }] },
+      { name: 'roads', keys: ['kind', 'is_bridge'], values: ['minor_road', true], features: [{ tags: [0, 0, 1, 1], line: [[2048, -500], [2048, 4600]] }] },
+    ]);
+    const over = await createTileSource({ url: 'https://tiles.example/{z}/{x}/{y}.pbf', fetch: serve(bridged) }).loadNetwork(trace);
+    expect(fourWay(over.network)).toBe(0);
   });
 });
 

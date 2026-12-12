@@ -4,7 +4,7 @@ import { matchPoints, snapToRoad, toCoordinates, type MatchedPoint, type MatchOp
 import { buildNetwork, type Network, type Road } from '../network';
 import { decodeTile, type RoadClassifier } from './decode';
 
-export { decodeTile, DEFAULT_LAYERS, onewayOf } from './decode';
+export { decodeTile, DEFAULT_LAYERS, levelOf, onewayOf } from './decode';
 export type { RoadClassifier, DecodeOptions } from './decode';
 
 export interface TileSourceOptions {
@@ -16,6 +16,7 @@ export interface TileSourceOptions {
   timeout?: number;
   tileCacheSize?: number;
   networkCacheSize?: number;
+  crossings?: boolean;
   layers?: Record<string, RoadClassifier>;
   fetch?: (input: string, init?: { signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; arrayBuffer(): Promise<ArrayBuffer> }>;
 }
@@ -52,6 +53,7 @@ export function createTileSource(options: TileSourceOptions): TileSource {
   const timeout = options.timeout ?? 10000;
   const tileCacheSize = options.tileCacheSize ?? 96;
   const networkCacheSize = options.networkCacheSize ?? 4;
+  const crossings = options.crossings ?? true;
   const doFetch = options.fetch ?? ((input: string, init?: { signal?: AbortSignal }) => globalThis.fetch(input, init));
   const tileCache = new Map<string, Promise<Road[] | null>>();
   const networkCache = new Map<string, LoadedNetwork>();
@@ -115,7 +117,7 @@ export function createTileSource(options: TileSourceOptions): TileSource {
       }
     }
     if (tiles.length && failed === tiles.length) throw new Error('Road tiles could not be downloaded');
-    const result: LoadedNetwork = { network: roads.length ? buildNetwork(roads) : null, complete: failed === 0 };
+    const result: LoadedNetwork = { network: roads.length ? buildNetwork(roads, { crossings }) : null, complete: failed === 0 };
     if (failed) return result;
     networkCache.set(key, result);
     while (networkCache.size > networkCacheSize) networkCache.delete(networkCache.keys().next().value!);
